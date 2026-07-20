@@ -1328,6 +1328,9 @@ impl Ty {
     fn from_iter<'a, T: Iterator<Item = &'a PathSegment> + ExactSizeIterator>(mut iter: T) -> Self {
         let PathSegment { ident, arguments } = iter.next().unwrap();
         if *ident == "Self" {
+            if iter.len() == 0 {
+                panic!("return Self is unsupported (why?)");
+            }
             return Self::SelfReferential(Box::new(Self::from_iter(iter)));
         }
         let arguments = match arguments {
