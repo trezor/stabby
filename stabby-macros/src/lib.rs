@@ -208,6 +208,17 @@ impl syn::parse::Parse for DynPtr {
             ),
             _ => panic!("Only references and paths are supported by this macro"),
         };
+        // Unwrap parentheses/groups so that `&'a (dyn Trait + Send + Sync)` works:
+        // the parenthesized form is the only valid Rust spelling of a multi-bound
+        // trait object behind a reference.
+        let mut elem = elem;
+        loop {
+            match elem {
+                syn::Type::Paren(syn::TypeParen { elem: inner, .. })
+                | syn::Type::Group(syn::TypeGroup { elem: inner, .. }) => elem = *inner,
+                _ => break,
+            }
+        }
         let syn::Type::TraitObject(syn::TypeTraitObject { bounds, .. }) = elem else {
             panic!("expected `dyn` not found")
         };
