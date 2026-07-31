@@ -37,6 +37,29 @@ pub mod alloc;
 pub mod num;
 
 pub use stabby_macros::{canary_suffixes, dynptr, export, import, stabby, vtable as vtmacro};
+
+/// Construct a [`DynRef`]`<'static, $vt>` suitable for `static`/`const` initializers.
+///
+/// The vtable type `$vt` is the trait layout (`vtable!(Trait + Send + Sync)`); the
+/// pointee `$pointee` is a unit-struct path whose methods fill that layout.
+///
+/// ```ignore
+/// type ApiVt = stabby::vtable!(MyTrait + Send + Sync);
+/// type ApiRef = stabby::DynRef<'static, ApiVt>;
+/// struct MyImpl;
+/// impl MyTrait for MyImpl { ... }
+///
+/// static API: ApiRef = stabby::dynref_static!(MyImpl as ApiVt);
+/// ```
+#[macro_export]
+macro_rules! dynref_static {
+    ($pointee:path as $vt:ty) => {{
+        static __STABBY_POINTEE: $pointee = $pointee;
+        static __STABBY_VTABLE: $vt =
+            <$vt as $crate::vtable::IConstConstructor<'static, $pointee>>::VTABLE;
+        $crate::DynRef::<$vt>::from_static_with_vtable(&__STABBY_POINTEE, &__STABBY_VTABLE)
+    }};
+}
 use typenum2::unsigned::Alignment;
 
 use core::fmt::{Debug, Display};

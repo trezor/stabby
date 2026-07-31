@@ -240,3 +240,16 @@ fn async_trait() {
     }
     check(Box::new(read_task).into(), Box::new(write_task).into())
 }
+
+#[test]
+fn dynref_static_macro() {
+    type Vt = stabby::vtable!(MyTrait2 + Send + Sync);
+    type Ref = stabby::DynRef<'static, Vt>;
+    #[derive(Clone, Copy)]
+    struct Zst;
+    impl MyTrait2 for Zst {
+        extern "C" fn do_stuff2(&self) -> u8 { 9 }
+    }
+    static D: Ref = stabby::dynref_static!(Zst as Vt);
+    assert_eq!(D.do_stuff2(), 9);
+}
