@@ -26,6 +26,19 @@ pub struct AnonymRef<'a> {
     /// A marker to indicate the lifetime of the reference.
     pub _marker: core::marker::PhantomData<&'a ()>,
 }
+
+impl AnonymRef<'static> {
+    /// Create an anonymized reference from a static reference.
+    pub const fn from_static<T>(value: &'static T) -> Self {
+        // SAFETY: the pointer to value is in fact non-null
+        let ptr = unsafe { NonNull::new_unchecked(value as *const T as *mut ()) };
+        Self {
+            ptr,
+            _marker: core::marker::PhantomData,
+        }
+    }
+}
+
 impl<T> From<&T> for AnonymRef<'_> {
     fn from(value: &T) -> Self {
         Self {
@@ -174,6 +187,20 @@ pub struct DynRef<'a, Vt: 'static> {
     ptr: AnonymRef<'a>,
     vtable: &'a Vt,
     unsend: core::marker::PhantomData<*mut ()>,
+}
+
+impl<Vt: Copy + 'static> DynRef<'static, Vt> {
+    /// Create a dynamic reference from a static reference and an explicit vtable.
+    ///
+    /// Prefer [`crate::dynref_static`] in `static` initializers; on stable Rust the
+    /// vtable reference must live in a real `static` (see that macro).
+    pub const fn from_static_with_vtable<T>(value: &'static T, vtable: &'static Vt) -> Self {
+        Self {
+            ptr: AnonymRef::from_static(value),
+            vtable,
+            unsend: core::marker::PhantomData,
+        }
+    }
 }
 
 impl<'a, Vt: Copy + 'a> DynRef<'a, Vt> {
