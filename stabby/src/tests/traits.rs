@@ -253,3 +253,20 @@ fn dynref_static_macro() {
     static D: Ref = stabby::dynref_static!(Zst as Vt);
     assert_eq!(D.do_stuff2(), 9);
 }
+
+#[test]
+fn stableif_raw_ptr_vtable_is_sync() {
+    #[stabby::stabby(checked)]
+    trait RawPtrTrait {
+        extern "C" fn take(&self, p: *mut u8) -> *mut u8;
+    }
+    type Vt = stabby::vtable!(RawPtrTrait + Send + Sync);
+    fn assert_sync<T: Sync>() {}
+    assert_sync::<Vt>();
+    struct Z;
+    impl RawPtrTrait for Z {
+        extern "C" fn take(&self, p: *mut u8) -> *mut u8 { p }
+    }
+    static D: stabby::DynRef<'static, Vt> = stabby::dynref_static!(Z as Vt);
+    let _ = D.take(core::ptr::null_mut());
+}
