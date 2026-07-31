@@ -334,3 +334,29 @@ fn dynref_from_static_with_vtable_is_const() {
         stabby::DynRef::from_static_with_vtable(&POINTEE, &VTABLE);
     assert_eq!(D.do_stuff2(), 9);
 }
+
+#[test]
+fn stableif_raw_ptr_vtable_is_sync() {
+    #[stabby::stabby(checked)]
+    trait RawPtrTrait {
+        extern "C" fn take(&self, p: *mut u8) -> *mut u8;
+    }
+    type Vt = stabby::vtable!(RawPtrTrait + Send + Sync);
+    fn assert_sync<T: Sync>() {}
+    fn assert_send<T: Send>() {}
+    assert_sync::<Vt>();
+    assert_send::<Vt>();
+    // `Cond` is only a type-level witness: neither `*mut ()` (neither Send nor
+    // Sync) nor `Cell<()>` (not Sync) may leak into the wrapper's auto traits.
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<stabby::abi::StableIf<u8, *mut ()>>();
+    assert_send_sync::<stabby::abi::StableIf<u8, core::cell::Cell<()>>>();
+    struct Z;
+    impl RawPtrTrait for Z {
+        extern "C" fn take(&self, p: *mut u8) -> *mut u8 {
+            p
+        }
+    }
+    static D: stabby::DynRef<'static, Vt> = stabby::dynref_static!(Z as Vt);
+    let _ = D.take(core::ptr::null_mut());
+}
