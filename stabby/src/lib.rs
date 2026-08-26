@@ -89,6 +89,7 @@ pub mod _tutorial_ {}
 mod tests {
     mod enums;
     mod layouts;
+    mod time;
     mod traits;
     mod regressions {
         mod issue_103;
