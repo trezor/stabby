@@ -500,7 +500,6 @@ macro_rules! makeimask {
 }
 
 #[test]
-#[allow(clippy::dbg_macro)]
 fn numbers() {
     macro_rules! deftest {
         ($name: ty, $base: ty) => {
@@ -508,13 +507,13 @@ fn numbers() {
                 .rev()
                 .step_by(<$base>::MAX as usize / 127)
             {
-                let Some(n) = <$name>::new(dbg!(i)) else {
+                let Some(n) = <$name>::new(i) else {
                     assert!(i > <$name>::MAX.get() || i < <$name>::MIN.get());
                     continue;
                 };
                 assert_eq!(n.get(), i);
-                assert!(i <= dbg!(<$name>::MAX.get()));
-                assert!(i >= dbg!(<$name>::MIN.get()));
+                assert!(i <= <$name>::MAX.get());
+                assert!(i >= <$name>::MIN.get());
             }
         };
     }

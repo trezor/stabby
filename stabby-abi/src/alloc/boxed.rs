@@ -429,9 +429,18 @@ impl<T, Alloc: IAlloc> core::ops::Deref for BoxedSlice<T, Alloc> {
         self.as_slice()
     }
 }
-
 impl<T, Alloc: IAlloc> core::ops::DerefMut for BoxedSlice<T, Alloc> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.as_slice_mut()
+    }
+}
+impl<T, Alloc: IAlloc> core::convert::AsRef<[T]> for BoxedSlice<T, Alloc> {
+    fn as_ref(&self) -> &[T] {
+        self.as_slice()
+    }
+}
+impl<T, Alloc: IAlloc> core::convert::AsMut<[T]> for BoxedSlice<T, Alloc> {
+    fn as_mut(&mut self) -> &mut [T] {
         self.as_slice_mut()
     }
 }
@@ -623,4 +632,40 @@ mod serde_impl {
             crate::alloc::string::String::deserialize(deserializer).map(Into::into)
         }
     }
+}
+
+#[cfg(feature = "alloc-rs")]
+#[test]
+fn boxed_slice_as_ref() {
+    // Goes through a generic bound, as `AsRef<[u8]>`-taking APIs (e.g. hashers) do.
+    fn as_slice<T, S: AsRef<[T]>>(s: &S) -> &[T] {
+        s.as_ref()
+    }
+    let empty: BoxedSlice<u8> = Vec::new().into();
+    assert!(as_slice(&empty).is_empty());
+
+    let full: BoxedSlice<u8> = [1u8, 2, 3].as_slice().into();
+    assert_eq!(as_slice(&full), &[1, 2, 3]);
+    // Borrows the boxed storage, no copy.
+    assert_eq!(as_slice(&full).as_ptr(), full.as_slice().as_ptr());
+}
+
+#[cfg(feature = "alloc-rs")]
+#[test]
+fn boxed_slice_as_mut() {
+    // Reached through a generic bound, as `AsMut<[u8]>`-taking APIs do.
+    fn as_mut_slice<T, S: AsMut<[T]>>(s: &mut S) -> &mut [T] {
+        s.as_mut()
+    }
+
+    let mut empty: BoxedSlice<u8> = Vec::new().into();
+    assert!(as_mut_slice(&mut empty).is_empty());
+
+    let mut full: BoxedSlice<u8> = [1u8, 2, 3].as_slice().into();
+    assert_eq!(as_mut_slice(&mut full), &mut [1, 2, 3]);
+
+    // The view borrows the boxed storage rather than copying it, so filling it
+    // rewrites the box itself. A copy would leave `full` at `[1, 2, 3]`.
+    as_mut_slice(&mut full).fill(4);
+    assert_eq!(full.as_slice(), &[4, 4, 4]);
 }

@@ -586,6 +586,8 @@ where
     }
 }
 
+// Compares `SingleOrVec` against `std::vec::Vec`, so it needs a real `std`.
+#[cfg(feature = "std")]
 #[test]
 fn test() {
     use rand::Rng;
