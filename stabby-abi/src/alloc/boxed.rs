@@ -429,6 +429,11 @@ impl<T, Alloc: IAlloc> core::ops::Deref for BoxedSlice<T, Alloc> {
         self.as_slice()
     }
 }
+impl<T, Alloc: IAlloc> core::convert::AsRef<[T]> for BoxedSlice<T, Alloc> {
+    fn as_ref(&self) -> &[T] {
+        self.as_slice()
+    }
+}
 
 impl<T, Alloc: IAlloc> core::ops::DerefMut for BoxedSlice<T, Alloc> {
     fn deref_mut(&mut self) -> &mut Self::Target {
@@ -623,4 +628,20 @@ mod serde_impl {
             crate::alloc::string::String::deserialize(deserializer).map(Into::into)
         }
     }
+}
+
+#[cfg(feature = "alloc-rs")]
+#[test]
+fn boxed_slice_as_ref() {
+    // Goes through a generic bound, as `AsRef<[u8]>`-taking APIs (e.g. hashers) do.
+    fn as_slice<T, S: AsRef<[T]>>(s: &S) -> &[T] {
+        s.as_ref()
+    }
+    let empty: BoxedSlice<u8> = Vec::new().into();
+    assert!(as_slice(&empty).is_empty());
+
+    let full: BoxedSlice<u8> = [1u8, 2, 3].as_slice().into();
+    assert_eq!(as_slice(&full), &[1, 2, 3]);
+    // Borrows the boxed storage, no copy.
+    assert_eq!(as_slice(&full).as_ptr(), full.as_slice().as_ptr());
 }

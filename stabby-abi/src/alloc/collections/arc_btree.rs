@@ -777,9 +777,7 @@ mod seal {
 fn btree_insert_libc() {
     use rand::Rng;
     let mut rng = rand::thread_rng();
-    #[allow(clippy::dbg_macro)]
-    for i in 0..if cfg!(miri) { 5 } else { 1000 } {
-        dbg!(i);
+    for _ in 0..if cfg!(miri) { 5 } else { 1000 } {
         let mut vec =
             crate::alloc::vec::Vec::new_in(crate::alloc::allocators::LibcAlloc::default());
         let mut btree = ArcBTreeSet::new_in(crate::alloc::allocators::LibcAlloc::default());
@@ -810,9 +808,7 @@ fn btree_insert_libc() {
 fn btree_insert_rs() {
     use rand::Rng;
     let mut rng = rand::thread_rng();
-    #[allow(clippy::dbg_macro)]
-    for i in 0..if cfg!(miri) { 5 } else { 1000 } {
-        dbg!(i);
+    for _ in 0..if cfg!(miri) { 5 } else { 1000 } {
         let mut vec =
             crate::alloc::vec::Vec::new_in(crate::alloc::allocators::RustAlloc::default());
         let mut btree = ArcBTreeSet::new_in(crate::alloc::allocators::RustAlloc::default());
