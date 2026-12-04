@@ -819,43 +819,6 @@ unsafe impl<Ok: IStable, Err: IStable, T> IStable
     const ID: u64 = crate::report::gen_id(Self::REPORT);
 }
 
-struct NameAggregator<L: IStable, R: IStable>(core::marker::PhantomData<(L, R)>);
-// SAFETY: Automatic checks verify this.
-unsafe impl<L: IStable, R: IStable> IStable for NameAggregator<L, R> {
-    type Size = U0;
-    type Align = U1;
-    type ForbiddenValues = End;
-    type UnusedBits = End;
-    type HasExactlyOneNiche = B0;
-    type ContainsIndirections = B0;
-    #[cfg(feature = "experimental-ctypes")]
-    type CType = ();
-    const REPORT: &'static report::TypeReport = &report::TypeReport {
-        name: Str::new("signature"),
-        module: Str::new("stabby"),
-        fields: StableLike::new(Some(&report::FieldReport {
-            name: Str::new("_"),
-            ty: L::REPORT,
-            next_field: StableLike::new(Some(&report::FieldReport {
-                name: Str::new("_"),
-                ty: R::REPORT,
-                next_field: StableLike::new(None),
-            })),
-        })),
-        version: 0,
-        tyty: report::TyTy::Struct,
-    };
-    const ID: u64 = crate::report::gen_id(Self::REPORT);
-}
-macro_rules! union {
-    ($head: ident,) => {
-        $head
-    };
-    ($head: ident, $($tail: ident,)*) => {
-        NameAggregator<$head, union!($($tail,)*)>
-    };
-}
-
 macro_rules! fnstable {
     (@oneimpl
         { $($impl_bounds:tt)* }
