@@ -56,7 +56,7 @@ jobs:
         uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505
         with:
           command: clippy
-          args: -p stabby  --features=${{ matrix.features }} -- -D warnings
+          args: -p trezor-stabby  --features=${{ matrix.features }} -- -D warnings
       - name: Clean artifacts
         uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505
         with:
@@ -92,7 +92,7 @@ jobs:
           RUSTFLAGS: -D warnings
         with:
           command: check
-          args: -p stabby --no-default-features --features alloc-rs
+          args: -p trezor-stabby --no-default-features --features alloc-rs
       - name: Clean artifacts
         uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505
         with:
@@ -196,7 +196,7 @@ jobs:
         uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505
         with:
           command: check
-          args: -p stabby --no-default-features --features alloc-rs --target thumbv8m.main-none-eabi
+          args: -p trezor-stabby --no-default-features --features alloc-rs --target thumbv8m.main-none-eabi
       - name: Clean artifacts
         uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505
         with:

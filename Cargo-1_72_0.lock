@@ -417,7 +417,7 @@ name = "dynlinkage"
 version = "0.1.0"
 dependencies = [
  "library",
- "stabby",
+ "trezor-stabby",
 ]
 
 [[package]]
@@ -612,7 +612,7 @@ name = "libloader"
 version = "0.1.0"
 dependencies = [
  "libloading",
- "stabby",
+ "trezor-stabby",
 ]
 
 [[package]]
@@ -629,7 +629,7 @@ dependencies = [
 name = "library"
 version = "0.1.0"
 dependencies = [
- "stabby",
+ "trezor-stabby",
 ]
 
 [[package]]
@@ -1040,7 +1040,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "stabby"
+name = "trezor-stabby"
 version = "72.2.1"
 dependencies = [
  "criterion",
@@ -1048,11 +1048,11 @@ dependencies = [
  "rand",
  "rustversion",
  "smol",
- "stabby-abi",
+ "trezor-stabby-abi",
 ]
 
 [[package]]
-name = "stabby-abi"
+name = "trezor-stabby-abi"
 version = "72.2.1"
 dependencies = [
  "abi_stable",
@@ -1062,11 +1062,11 @@ dependencies = [
  "rustversion",
  "serde",
  "sha2-const-stable",
- "stabby-macros",
+ "trezor-stabby-macros",
 ]
 
 [[package]]
-name = "stabby-macros"
+name = "trezor-stabby-macros"
 version = "72.2.1"
 dependencies = [
  "proc-macro-crate",

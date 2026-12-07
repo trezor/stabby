@@ -13,7 +13,7 @@
 #
 
 [package]
-name = "stabby"
+name = "trezor-stabby"
 version = { workspace = true }
 edition = "2021"
 authors = { workspace = true }
@@ -25,6 +25,10 @@ description = "A Stable ABI for Rust with compact sum-types."
 
 [lints]
 workspace = true
+
+# Kept from upstream so that dependents can keep importing `stabby`.
+[lib]
+name = "stabby"
 
 [features]
 default = ["std"]

@@ -13,7 +13,7 @@
 #
 
 [package]
-name = "stabby-abi"
+name = "trezor-stabby-abi"
 version = { workspace = true }
 edition = "2021"
 authors = { workspace = true }
@@ -25,6 +25,10 @@ description = "stabby's core ABI, you shouldn't add this crate to your dependenc
 
 [lints]
 workspace = true
+
+# Kept from upstream so that `stabby`'s re-export paths keep resolving.
+[lib]
+name = "stabby_abi"
 
 [features]
 default = ["std"]

@@ -17,7 +17,7 @@
 use std::collections::HashSet;
 
 use proc_macro::TokenStream;
-use proc_macro2::{Ident, Span};
+use proc_macro2::Span;
 use quote::{quote, ToTokens};
 use syn::{parse::Parser, DeriveInput, TypeParamBound};
 
@@ -52,26 +52,23 @@ macro_rules! log {
 }
 
 pub(crate) fn tl_mod() -> proc_macro2::TokenStream {
-    match proc_macro_crate::crate_name("stabby-abi") {
+    // This fork is published as `trezor-stabby`/`trezor-stabby-abi`, but keeps upstream's
+    // library names (`stabby`, `stabby_abi`): the paths generated here are therefore always
+    // the upstream ones, and the crate found below only tells which package to start from.
+    match proc_macro_crate::crate_name("trezor-stabby-abi") {
         Ok(proc_macro_crate::FoundCrate::Itself) => return quote!(crate),
-        Ok(proc_macro_crate::FoundCrate::Name(crate_name)) => {
-            let crate_name = Ident::new(&crate_name, Span::call_site());
-            return quote!(#crate_name);
-        }
-        _ => {}
+        Ok(proc_macro_crate::FoundCrate::Name(_)) => return quote!(stabby_abi),
+        Err(_) => {}
     }
-    match proc_macro_crate::crate_name("stabby")
-        .expect("Couldn't find `stabby` in your dependencies")
+    match proc_macro_crate::crate_name("trezor-stabby")
+        .expect("Couldn't find `trezor-stabby` in your dependencies")
     {
         proc_macro_crate::FoundCrate::Itself => quote!(crate::abi),
-        proc_macro_crate::FoundCrate::Name(crate_name) => {
-            let crate_name = Ident::new(&crate_name, Span::call_site());
-            quote!(#crate_name::abi)
-        }
+        proc_macro_crate::FoundCrate::Name(_) => quote!(stabby::abi),
     }
 }
 
-/// The lifeblood of stabby. [Click for the tutorial](https://docs.rs/stabby/latest/stabby/_tutorial_/index.html)
+/// The lifeblood of stabby. [Click for the tutorial](https://docs.rs/trezor-stabby/latest/stabby/_tutorial_/index.html)
 /// # Panics
 /// If stabby doesn't support some of passed code
 #[proc_macro_attribute]
