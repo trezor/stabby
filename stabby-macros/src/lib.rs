@@ -393,6 +393,10 @@ impl Report {
     pub fn add_field(&mut self, name: String, ty: impl Into<Type>) {
         self.fields.push((name, ty.into()));
     }
+    /// The per-field bounds of the generated impls.
+    ///
+    /// These are spelled with `stabby_abi::istable::IStableField` rather than
+    /// `IStable`: see that trait's documentation for why.
     fn __bounds(
         &self,
         bounded_types: &mut HashSet<syn::Type>,
@@ -403,7 +407,7 @@ impl Report {
             match ty {
                 Type::Syn(ty) => {
                     if bounded_types.insert(ty.clone()) {
-                        report_bounds = quote!(#ty: #st::IStable, #report_bounds);
+                        report_bounds = quote!(#ty: #st::istable::IStableField, #report_bounds);
                     }
                 }
                 Type::Report(report) => {
@@ -433,7 +437,7 @@ impl Report {
                 // }
                 let tuple = quote::format_ident!("Tuple{}", self.fields.len());
                 let fields = self.fields.iter().map(|f| match &f.1 {
-                    Type::Syn(ty) => quote! (<#ty as #st::IStable>::CType),
+                    Type::Syn(ty) => quote! (<#ty as #st::istable::IStableField>::FieldCType),
                     Type::Report(r) => r.crepr(),
                 });
                 quote! {
@@ -473,7 +477,7 @@ impl ToTokens for Report {
                 Type::Syn(ty) => quote! {
                     Some(& #st::report::FieldReport {
                         name: #st::str::Str::new(#name),
-                        ty: <#ty as #st::IStable>::REPORT,
+                        ty: <#ty as #st::istable::IStableField>::FIELD_REPORT,
                         next_field: #st::StableLike::new(#fields)
                     })
                 },
