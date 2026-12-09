@@ -448,7 +448,11 @@ impl Report {
                 let mut crepr = quote!(());
                 for f in &self.fields {
                     let ty = match &f.1 {
-                        Type::Syn(ty) => quote! (#ty),
+                        // `Union`'s CType only depends on its members' sizes and alignments,
+                        // which a type's CType shares with it. Projecting through
+                        // `IStableField` keeps the union's `IStable` impl from requiring
+                        // more of the field than the per-field bounds provide.
+                        Type::Syn(ty) => quote! (<#ty as #st::istable::IStableField>::FieldCType),
                         Type::Report(r) => r.crepr(),
                     };
                     crepr = quote!(#st::Union<#ty, #crepr>);

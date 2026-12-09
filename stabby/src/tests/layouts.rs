@@ -17,8 +17,8 @@
 use core::num::{NonZeroU16, NonZeroU32};
 
 use crate as stabby;
-use stabby::option::Option;
-use stabby::result::Result;
+use stabby::option::Option as SOption;
+use stabby::result::Result as SResult;
 use stabby::slice::Slice;
 use stabby::str::Str;
 use stabby::tuple::{Tuple2, Tuple3};
@@ -290,20 +290,20 @@ struct Align1024(u8);
 #[stabby::stabby]
 pub struct StrPair<'a> {
     pub name: Str<'a>,
-    pub tag: Option<Str<'a>>,
+    pub tag: SOption<Str<'a>>,
 }
 
 #[stabby::stabby]
 pub struct SlicePair<'a> {
     pub data: Slice<'a, u8>,
-    pub more: Option<Slice<'a, u8>>,
+    pub more: SOption<Slice<'a, u8>>,
 }
 
 #[stabby::stabby]
 pub struct ResultPair<'a> {
     pub data: Slice<'a, u8>,
-    pub result_ok: Result<Slice<'a, u8>, ()>,
-    pub result_err: Result<(), Slice<'a, u8>>,
+    pub result_ok: SResult<Slice<'a, u8>, ()>,
+    pub result_err: SResult<(), Slice<'a, u8>>,
 }
 
 #[test]
@@ -324,7 +324,7 @@ fn layouts_with_option_result_and_member_of_same() {
         core::mem::size_of::<StrPair>()
     );
     assert_eq!(
-        core::mem::size_of::<Option<StrPair>>(),
+        core::mem::size_of::<SOption<StrPair>>(),
         core::mem::size_of::<StrPair>()
     );
     assert_eq!(
@@ -332,11 +332,11 @@ fn layouts_with_option_result_and_member_of_same() {
         2 * core::mem::size_of::<Slice<'static, u8>>()
     );
     assert_eq!(
-        core::mem::size_of::<Result<(), Slice<'static, u8>>>(),
+        core::mem::size_of::<SResult<(), Slice<'static, u8>>>(),
         core::mem::size_of::<Slice<'static, u8>>(),
     );
     assert_eq!(
-        core::mem::size_of::<Result<Slice<'static, u8>, ()>>(),
+        core::mem::size_of::<SResult<Slice<'static, u8>, ()>>(),
         core::mem::size_of::<Slice<'static, u8>>(),
     );
 }
@@ -370,4 +370,25 @@ fn static_only_field() {
         core::mem::size_of::<Option<ContainsStaticOnly<'static>>>(),
         core::mem::size_of::<&u8>()
     );
+}
+
+/// A generic C-repr enum: its CType is computed from its fields', which must not require more
+/// than the per-field bounds provide.
+#[stabby::stabby]
+#[repr(C, u8)]
+#[allow(dead_code)]
+pub enum GenericC<T> {
+    A(T),
+    B,
+}
+
+#[test]
+const fn generic_c_repr_enum() {
+    stabby::abi::assert_stable::<GenericC<u32>>();
+    stabby::abi::assert_stable::<GenericC<Tuple2<u8, u16>>>();
+    #[cfg(feature = "experimental-ctypes")]
+    {
+        stabby::abi::assert_stable::<GenericC<u32>>();
+        stabby::abi::assert_stable::<GenericC<Tuple2<u8, u16>>>();
+    }
 }
