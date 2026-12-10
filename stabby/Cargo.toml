@@ -21,7 +21,7 @@ license = { workspace = true }
 categories = { workspace = true }
 repository = { workspace = true }
 readme = { workspace = true }
-description = "A Stable ABI for Rust with compact sum-types."
+description = "A Stable ABI for Rust with compact sum-types (Trezor fork, use at your own risk)."
 
 [lints]
 workspace = true
