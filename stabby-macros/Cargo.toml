@@ -13,7 +13,7 @@
 #
 
 [package]
-name = "stabby-macros"
+name = "trezor-stabby-macros"
 version = { workspace = true }
 edition = "2021"
 authors = { workspace = true }
@@ -36,4 +36,5 @@ quote = { workspace = true }
 syn = { workspace = true, features = ["full", "extra-traits"] }
 
 [lib]
+name = "stabby_macros"
 proc-macro = true

@@ -1,3 +1,13 @@
+# 72.2.3-trezor.0 (api=3.1.0, abi=2.0.1)
+- Forked from `stabby` 72.1.16 and renamed to `trezor-stabby[-*]` for the purpose of an earlier release.
+- Add machinery to construct `DynRef`s to static items: `DynRef::from_static` for nightly, `dynref_static!` for stable.
+- Fix: vtables are `Send`/`Sync` regardless of whether the objects they represent are `Send`/`Sync`.
+- Add `AsRef<[T]>` and `AsMut<[T]>` implementations for `BoxedSlice<T, A>`.
+- Gate 64-bit atomics to platforms that support them.
+- Allow `dynptr!(&'a (dyn TraitA + TraitB))` multi-trait syntax.
+- Support pointers to noreturn functions.
+- Support `Option<Slice<'a, T>>` together with `Slice<'a, T>` in the same struct.
+
 # 72.1.16 (api=3.0.4, abi=2.0.0)
 - Fix clippy lints for 1.97, and a few typos.
 - `Vec::try_drain`'s index validation was reversed, making it not only buggy, but unsound:
@@ -53,7 +63,7 @@
 - Added more constructors (such as `FromIterator`) for `BoxedSlice` and `ArcSlice`.
 - Added support for more niche platforms.
 - BREAKING CHANGES: Mostly due to a large rework of allocations.
-	- The in-place constructors for `Box` and `Arc` now require the initializer function to return a result, yielding the uninitialized allocation if allocation succeeded, but initialization reported a failure. 
+	- The in-place constructors for `Box` and `Arc` now require the initializer function to return a result, yielding the uninitialized allocation if allocation succeeded, but initialization reported a failure.
 	- `serde` and `libc` features are no longer part of the default features set.
 	- `RustAlloc` is the new default allocator of `stabby`: this allocator is a simple pointer to a v-table allowing cross-ffi use of Rust's `alloc::GlobalAlloc`.
 		- This allocator is global, thread-safe, and guaranteed to work properly with pointers passed across the FFI.
@@ -71,7 +81,7 @@
 
 # 36.1.1-rc7 (api=2.0.0, abi=2.0.0)
 - BREAKING CHANGES:
-	- The in-place constructors for `Box` and `Arc` now require the initializer function to return a result, yielding the uninitialized allocation if allocation succeeded, but initialization reported a failure. 
+	- The in-place constructors for `Box` and `Arc` now require the initializer function to return a result, yielding the uninitialized allocation if allocation succeeded, but initialization reported a failure.
 - Added more constructors (such as `FromIterator`) for `BoxedSlice` and `ArcSlice`.
 
 # 36.1.1-rc6 (api=2.0.0, abi=2.0.0)
@@ -114,9 +124,9 @@
 
 # 6.4.1-rc1 (api=1.2.0, abi=1.0.0)
 - Found out that `libc` doesn't expose any allocation primitives for `wasm` targets.
-	- These targets now have a poor man's allocator. Be warned that while ABI-stable, this allocator is trivial and probably bad.  
+	- These targets now have a poor man's allocator. Be warned that while ABI-stable, this allocator is trivial and probably bad.
 	  If `wasm` is indeed a target which you care a lot about, and you use stabby's allocation primitives a lot, you should probably roll out a better one (maybe even contribute it back).
-	- This allocator is not included in `stabby`'s cross-version contract: it may be swapped out for a better one in a patch-level API-bump.  
+	- This allocator is not included in `stabby`'s cross-version contract: it may be swapped out for a better one in a patch-level API-bump.
 	  If you need me _not_ to do so (i.e. you pass stabby's allocation primitives in `wasm` between multiple packages and can't pin your version of `stabby` down to patch for X reason), please reach out to me.
 
 # 6.2.1 (api=1.1.0, abi=1.0.0)

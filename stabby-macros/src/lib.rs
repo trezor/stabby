@@ -17,7 +17,7 @@
 use std::collections::HashSet;
 
 use proc_macro::TokenStream;
-use proc_macro2::{Ident, Span};
+use proc_macro2::Span;
 use quote::{quote, ToTokens};
 use syn::{parse::Parser, DeriveInput, TypeParamBound};
 
@@ -52,26 +52,23 @@ macro_rules! log {
 }
 
 pub(crate) fn tl_mod() -> proc_macro2::TokenStream {
-    match proc_macro_crate::crate_name("stabby-abi") {
+    // This fork is published as `trezor-stabby`/`trezor-stabby-abi`, but keeps upstream's
+    // library names (`stabby`, `stabby_abi`): the paths generated here are therefore always
+    // the upstream ones, and the crate found below only tells which package to start from.
+    match proc_macro_crate::crate_name("trezor-stabby-abi") {
         Ok(proc_macro_crate::FoundCrate::Itself) => return quote!(crate),
-        Ok(proc_macro_crate::FoundCrate::Name(crate_name)) => {
-            let crate_name = Ident::new(&crate_name, Span::call_site());
-            return quote!(#crate_name);
-        }
-        _ => {}
+        Ok(proc_macro_crate::FoundCrate::Name(_)) => return quote!(stabby_abi),
+        Err(_) => {}
     }
-    match proc_macro_crate::crate_name("stabby")
-        .expect("Couldn't find `stabby` in your dependencies")
+    match proc_macro_crate::crate_name("trezor-stabby")
+        .expect("Couldn't find `trezor-stabby` in your dependencies")
     {
         proc_macro_crate::FoundCrate::Itself => quote!(crate::abi),
-        proc_macro_crate::FoundCrate::Name(crate_name) => {
-            let crate_name = Ident::new(&crate_name, Span::call_site());
-            quote!(#crate_name::abi)
-        }
+        proc_macro_crate::FoundCrate::Name(_) => quote!(stabby::abi),
     }
 }
 
-/// The lifeblood of stabby. [Click for the tutorial](https://docs.rs/stabby/latest/stabby/_tutorial_/index.html)
+/// The lifeblood of stabby. [Click for the tutorial](https://docs.rs/trezor-stabby/latest/stabby/_tutorial_/index.html)
 /// # Panics
 /// If stabby doesn't support some of passed code
 #[proc_macro_attribute]
@@ -110,10 +107,25 @@ pub fn stabby(stabby_attrs: TokenStream, tokens: TokenStream) -> TokenStream {
     .into()
 }
 
+/// Build the nested vtable type for a list of trait bounds.
+///
+/// Ordering matches `dynptr!` / `vtable!`: each bound is wrapped outermost-last,
+/// starting from [`VtDrop`](stabby_abi::vtable::VtDrop).
+fn vtable_type(
+    st: &proc_macro2::TokenStream,
+    bounds: impl IntoIterator<Item = syn::TraitBound>,
+) -> proc_macro2::TokenStream {
+    let mut vt = quote!(#st::vtable::VtDrop);
+    for bound in bounds {
+        vt = quote!(< dyn #bound as #st::vtable::CompoundVt<'static> >::Vt<#vt>);
+    }
+    vt
+}
+
 /// Returns the appropriate type of vtable for a trait object.
 ///
 /// Usage: `vtable!(TraitA + TraitB<Output=u16> + Send + Sync)`
-/// Note that the ordering of traits is significant.
+/// Note that the ordering of traits is significant — it must match `dynptr!`.
 ///
 /// # Panics
 /// If stabby doesn't support some of passed code
@@ -124,20 +136,29 @@ pub fn vtable(tokens: TokenStream) -> TokenStream {
         syn::punctuated::Punctuated::<TypeParamBound, syn::Token![+]>::parse_separated_nonempty
             .parse(tokens)
             .expect("couldn't parse arguments as type bounds");
-    let mut vt = quote!(#st::vtable::VtDrop);
-    for bound in bounds {
-        match bound.into() {
-            SupportedTypeParamBound::Trait(t) => vt = quote!(< dyn #t as #st::vtable::CompoundVt >::Vt<#vt>),
-            SupportedTypeParamBound::Lifetime(lt) => panic!("Cannot give lifetimes to vtables, use `Dyn<{lt}, P, Vt>` or `DynRef<{lt}, Vt> instead`"),
-        }
-    }
-    vt.into()
+    let traits = bounds.into_iter().map(|bound| match bound.into() {
+        SupportedTypeParamBound::Trait(t) => t,
+        SupportedTypeParamBound::Lifetime(lt) => panic!(
+            "Cannot give lifetimes to vtables, use `Dyn<{lt}, P, Vt>` or `DynRef<{lt}, Vt>` instead"
+        ),
+    });
+    vtable_type(&st, traits).into()
 }
 
 enum PtrType {
     Path(proc_macro2::TokenStream),
     Ref,
     RefMut,
+}
+/// Strips `(...)` and invisible `macro_rules!` groups surrounding a type.
+fn unwrap_type(mut ty: syn::Type) -> syn::Type {
+    loop {
+        ty = match ty {
+            syn::Type::Paren(syn::TypeParen { elem, .. })
+            | syn::Type::Group(syn::TypeGroup { elem, .. }) => *elem,
+            other => return other,
+        };
+    }
 }
 struct DynPtr {
     ptr: PtrType,
@@ -146,7 +167,7 @@ struct DynPtr {
 }
 impl syn::parse::Parse for DynPtr {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
-        let (mut this, elem) = match input.parse::<syn::Type>()? {
+        let (mut this, elem) = match unwrap_type(input.parse::<syn::Type>()?) {
             syn::Type::Path(syn::TypePath {
                 path:
                     syn::Path {
@@ -208,7 +229,7 @@ impl syn::parse::Parse for DynPtr {
             ),
             _ => panic!("Only references and paths are supported by this macro"),
         };
-        let syn::Type::TraitObject(syn::TypeTraitObject { bounds, .. }) = elem else {
+        let syn::Type::TraitObject(syn::TypeTraitObject { bounds, .. }) = unwrap_type(elem) else {
             panic!("expected `dyn` not found")
         };
         for bound in bounds {
@@ -232,6 +253,9 @@ impl syn::parse::Parse for DynPtr {
 /// Usage: `dynptr!(Box<dyn TraitA + TraitB<Output=u16> + Send + Sync + 'a>)`
 /// Note that the ordering of traits is significant.
 ///
+/// Equivalent to wrapping [`vtable!`] in `Dyn` / `DynRef`, e.g.
+/// `dynptr!(&'a (dyn Trait + Send))` ≡ `DynRef<'a, vtable!(Trait + Send)>`.
+///
 /// # Panics
 /// If stabby doesn't support some of passed code
 #[proc_macro]
@@ -242,11 +266,8 @@ pub fn dynptr(tokens: TokenStream) -> TokenStream {
         bounds,
         lifetime,
     } = syn::parse(tokens).expect("couldn't parse dynptr input");
-    let mut vt = quote!(#st::vtable::VtDrop);
     let lifetime = lifetime.unwrap_or(syn::Lifetime::new("'static", Span::call_site()));
-    for bound in bounds {
-        vt = quote!(< dyn #bound as #st::vtable::CompoundVt<'static> >::Vt<#vt>);
-    }
+    let vt = vtable_type(&st, bounds);
     match ptr {
         PtrType::Path(path) => quote!(#st::Dyn<#lifetime, #path<()>, #vt>),
         PtrType::RefMut => quote!(#st::Dyn<#lifetime, #st::AnonymRefMut<#lifetime>, #vt>),
@@ -369,6 +390,10 @@ impl Report {
     pub fn add_field(&mut self, name: String, ty: impl Into<Type>) {
         self.fields.push((name, ty.into()));
     }
+    /// The per-field bounds of the generated impls.
+    ///
+    /// These are spelled with `stabby_abi::istable::IStableField` rather than
+    /// `IStable`: see that trait's documentation for why.
     fn __bounds(
         &self,
         bounded_types: &mut HashSet<syn::Type>,
@@ -379,7 +404,7 @@ impl Report {
             match ty {
                 Type::Syn(ty) => {
                     if bounded_types.insert(ty.clone()) {
-                        report_bounds = quote!(#ty: #st::IStable, #report_bounds);
+                        report_bounds = quote!(#ty: #st::istable::IStableField, #report_bounds);
                     }
                 }
                 Type::Report(report) => {
@@ -409,7 +434,7 @@ impl Report {
                 // }
                 let tuple = quote::format_ident!("Tuple{}", self.fields.len());
                 let fields = self.fields.iter().map(|f| match &f.1 {
-                    Type::Syn(ty) => quote! (<#ty as #st::IStable>::CType),
+                    Type::Syn(ty) => quote! (<#ty as #st::istable::IStableField>::FieldCType),
                     Type::Report(r) => r.crepr(),
                 });
                 quote! {
@@ -420,7 +445,11 @@ impl Report {
                 let mut crepr = quote!(());
                 for f in &self.fields {
                     let ty = match &f.1 {
-                        Type::Syn(ty) => quote! (#ty),
+                        // `Union`'s CType only depends on its members' sizes and alignments,
+                        // which a type's CType shares with it. Projecting through
+                        // `IStableField` keeps the union's `IStable` impl from requiring
+                        // more of the field than the per-field bounds provide.
+                        Type::Syn(ty) => quote! (<#ty as #st::istable::IStableField>::FieldCType),
                         Type::Report(r) => r.crepr(),
                     };
                     crepr = quote!(#st::Union<#ty, #crepr>);
@@ -449,7 +478,7 @@ impl ToTokens for Report {
                 Type::Syn(ty) => quote! {
                     Some(& #st::report::FieldReport {
                         name: #st::str::Str::new(#name),
-                        ty: <#ty as #st::IStable>::REPORT,
+                        ty: <#ty as #st::istable::IStableField>::FIELD_REPORT,
                         next_field: #st::StableLike::new(#fields)
                     })
                 },

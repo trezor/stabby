@@ -13,7 +13,7 @@
 #
 
 [package]
-name = "stabby"
+name = "trezor-stabby"
 version = { workspace = true }
 edition = "2021"
 authors = { workspace = true }
@@ -21,10 +21,14 @@ license = { workspace = true }
 categories = { workspace = true }
 repository = { workspace = true }
 readme = { workspace = true }
-description = "A Stable ABI for Rust with compact sum-types."
+description = "A Stable ABI for Rust with compact sum-types (Trezor fork, use at your own risk)."
 
 [lints]
 workspace = true
+
+# Kept from upstream so that dependents can keep importing `stabby`.
+[lib]
+name = "stabby"
 
 [features]
 default = ["std"]
@@ -49,7 +53,7 @@ stabby-abi = { workspace = true, features = ["test"] }
 
 [package.metadata.docs.rs]
 all-features = true
-rustc-args = ["--cfg", "docsrs"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [[bench]]
 name = "dynptr"

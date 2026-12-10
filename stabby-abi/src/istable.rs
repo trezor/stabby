@@ -594,3 +594,33 @@ unsafe impl<T: IStable, Align: Alignment> IStable for AlignedStruct<T, Align> {
 /// Used by `stabby` to prevent proof cycles in types that contain indirections to themselves.
 #[crate::stabby]
 pub struct _Self;
+
+/// Implementation detail of `#[stabby::stabby]`: the impls it generates bound their fields on
+/// this trait rather than on [`IStable`].
+///
+/// rustc prefers a where-clause over an impl whenever the where-clause mentions a generic
+/// parameter, lifetimes included. A bound such as `Str<'a>: IStable` would thus shadow
+/// `Str`'s actual impl within the generated item, leaving its associated types opaque, so that
+/// type-level computations relying on them (such as the layouts of `Option<Str<'a>>` or
+/// `Result<Str<'a>, ()>`) fail to resolve.
+///
+/// Bounding on this blanket-implemented trait instead keeps each field's `IStable`-ness as a
+/// condition of the generated impl (a field only `IStable` for `'static` makes its container
+/// only `IStable` for `'static`) without shadowing anything. The generated items read the
+/// fields' reports through it, while the associated types come from the layout's `IStable` impl.
+///
+/// Its items are named differently from [`IStable`]'s so that `T::REPORT` stays unambiguous
+/// wherever both traits are in scope.
+#[doc(hidden)]
+pub trait IStableField {
+    /// [`IStable::REPORT`]
+    const FIELD_REPORT: &'static TypeReport;
+    #[cfg(feature = "experimental-ctypes")]
+    /// [`IStable::CType`]
+    type FieldCType: IStable;
+}
+impl<T: IStable> IStableField for T {
+    const FIELD_REPORT: &'static TypeReport = T::REPORT;
+    #[cfg(feature = "experimental-ctypes")]
+    type FieldCType = T::CType;
+}

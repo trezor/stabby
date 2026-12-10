@@ -604,6 +604,11 @@ unsafe impl IStable for core::sync::atomic::AtomicI32 {
 }
 check!(core::sync::atomic::AtomicI32);
 // SAFETY: Automatic checks verify this.
+// `AtomicI64`/`AtomicU64` don't exist in `core::sync::atomic` on targets
+// without native 64-bit atomics (e.g. most 32-bit embedded targets), so
+// these impls (and the corresponding `AtomicU64` one below) are gated on
+// `target_has_atomic = "64"`.
+#[cfg(target_has_atomic = "64")]
 unsafe impl IStable for core::sync::atomic::AtomicI64 {
     type Size = U8;
     type Align = expr_to_type!(core::mem::align_of::<Self>());
@@ -615,6 +620,7 @@ unsafe impl IStable for core::sync::atomic::AtomicI64 {
     type CType = <Self::Align as Alignment>::AsUint;
     primitive_report!("core::sync::atomic::AtomicI64");
 }
+#[cfg(target_has_atomic = "64")]
 check!(core::sync::atomic::AtomicI64);
 // SAFETY: Automatic checks verify this.
 unsafe impl IStable for core::sync::atomic::AtomicIsize {
@@ -645,6 +651,7 @@ unsafe impl IStable for core::sync::atomic::AtomicU32 {
 }
 check!(core::sync::atomic::AtomicU32);
 // SAFETY: Automatic checks verify this.
+#[cfg(target_has_atomic = "64")]
 unsafe impl IStable for core::sync::atomic::AtomicU64 {
     same_as!(
         core::sync::atomic::AtomicI64,
@@ -653,6 +660,7 @@ unsafe impl IStable for core::sync::atomic::AtomicU64 {
     type HasExactlyOneNiche = B0;
     type ContainsIndirections = B0;
 }
+#[cfg(target_has_atomic = "64")]
 check!(core::sync::atomic::AtomicU64);
 // SAFETY: Automatic checks verify this.
 unsafe impl IStable for core::sync::atomic::AtomicUsize {
@@ -838,6 +846,35 @@ unsafe impl<L: IStable, R: IStable> IStable for NameAggregator<L, R> {
     };
     const ID: u64 = crate::report::gen_id(Self::REPORT);
 }
+
+/// Stands in for `!` in the signatures of never-returning functions.
+///
+/// `!` can't implement [`IStable`] itself (implementing traits for it is unstable), so it needs
+/// a witness of its own. It must stay distinct from `()`, otherwise `extern "C" fn() -> !` and
+/// `extern "C" fn()` would be considered interchangeable.
+struct NeverType;
+// SAFETY: Automatic checks verify this.
+unsafe impl IStable for NeverType {
+    type Size = U0;
+    type Align = U1;
+    type ForbiddenValues = End;
+    type UnusedBits = End;
+    type HasExactlyOneNiche = B0;
+    type ContainsIndirections = B0;
+    #[cfg(feature = "experimental-ctypes")]
+    type CType = ();
+    const REPORT: &'static report::TypeReport = &report::TypeReport {
+        name: Str::new("!"),
+        module: Str::new("stabby"),
+        fields: StableLike::new(None),
+        version: 0,
+        tyty: report::TyTy::Struct,
+    };
+    const ID: u64 = crate::report::gen_id(Self::REPORT);
+}
+
+// Names every type a function pointer exchanges, so that two signatures only share a report if
+// they really are the same signature.
 macro_rules! union {
     ($head: ident,) => {
         $head
@@ -848,63 +885,35 @@ macro_rules! union {
 }
 
 macro_rules! fnstable {
-    (-> $o: ident) => {
+    (@oneimpl
+        { $($impl_bounds:tt)* }
+        { $($calling_convention:tt)* }
+        $calling_convention_str:literal
+        { $($arg_list:tt)* } -> $return_type:ty;
+        @sameas $sameas:ty
+    ) => {
         // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for extern "C" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "extern \"C\" fn", $o);
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for unsafe extern "C" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C\" fn", $o);
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for extern "C-unwind" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "extern \"C-unwind\" fn", $o);
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for unsafe extern "C-unwind" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C-unwind\" fn", $o);
+        unsafe impl $($impl_bounds)* IStable for $($calling_convention)* fn($($arg_list)*) -> $return_type {
+            same_as!(core::num::NonZeroUsize, $calling_convention_str, $sameas);
             type HasExactlyOneNiche = B1;
             type ContainsIndirections = B1;
         }
     };
+    (@allimpls { $($impl_bounds:tt)* } { $($arg_list:tt)* } -> $return_type:ty; @sameas $sameas:ty) => {
+        fnstable!(@oneimpl { $($impl_bounds)* } { extern "C" } "extern \"C\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+        fnstable!(@oneimpl { $($impl_bounds)* } { unsafe extern "C" } "unsafe extern \"C\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+        #[rustversion::since(1.71)]
+        fnstable!(@oneimpl { $($impl_bounds)* } { extern "C-unwind" } "extern \"C-unwind\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+        #[rustversion::since(1.71)]
+        fnstable!(@oneimpl { $($impl_bounds)* } { unsafe extern "C-unwind" } "unsafe extern \"C-unwind\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+    };
+    (-> $o: ident) => {
+        fnstable!(@allimpls { < $o: IStable > } { } -> $o; @sameas union!($o,));
+        fnstable!(@allimpls { } { } -> !; @sameas union!(NeverType,));
+    };
     ($t: ident, $($tt: ident, )* -> $o: ident) => {
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o , $t, $($tt,)* > IStable for extern "C" fn($t, $($tt,)*) -> $o
-        where $o : IStable, $t: IStable, $($tt: IStable,)* {
-            same_as!(core::num::NonZeroUsize, "extern \"C\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o : IStable, $t: IStable, $($tt: IStable,)* > IStable for unsafe extern "C" fn($t, $($tt,)*) -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o , $t, $($tt,)* > IStable for extern "C-unwind" fn($t, $($tt,)*) -> $o
-        where $o : IStable, $t: IStable, $($tt: IStable,)* {
-            same_as!(core::num::NonZeroUsize, "extern \"C-unwind\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o : IStable, $t: IStable, $($tt: IStable,)* > IStable for unsafe extern "C-unwind" fn($t, $($tt,)*) -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C-unwind\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
+        fnstable!(@allimpls { < $o: IStable, $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> $o; @sameas union!($o, $t, $($tt,)*));
+        fnstable!(@allimpls { < $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> !; @sameas union!(NeverType, $t, $($tt,)*));
         fnstable!($($tt,)* -> $o);
     };
 }
